@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🎭 瞎掰王 PRO：精確輸入版</title>
+    <style>
+        :root { --p: #2563eb; --s: #16a34a; --d: #dc2626; --bg: #f1f5f9; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; display: flex; flex-direction: column; align-items: center; padding: 15px; color: #1e293b; }
+        .container { max-width: 800px; width: 100%; }
+        .header { background: #fff; padding: 20px; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 15px; text-align: center; }
+        .q-box { font-size: 1.8rem; color: var(--p); margin: 15px 0; font-weight: 900; min-height: 3rem; display: flex; align-items: center; justify-content: center; }
+        
+        /* 人數輸入控制區 */
+        .p-control { margin: 15px 0; display:flex; justify-content:center; gap:10px; align-items:center; background:#f8fafc; padding:12px; border-radius:15px; border: 1px solid #e2e8f0; }
+        .num-input { width: 50px; padding: 5px; border-radius: 8px; border: 2px solid var(--p); text-align: center; font-weight: bold; font-size: 1rem; color: var(--p); }
+        input[type="range"] { flex: 1; accent-color: var(--p); cursor: pointer; }
+
+        .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; width: 100%; }
+        .card { height: 155px; perspective: 1000px; cursor: pointer; }
+        .card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.4s; transform-style: preserve-3d; }
+        .flipped { transform: rotateY(180deg); }
+        .card-f, .card-b { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 12px; box-sizing: border-box; border: 1px solid #e2e8f0; }
+        .card-f { background: linear-gradient(135deg, #1e40af, #3b82f6); color: #fff; font-size: 1.1rem; font-weight: bold; }
+        .card-b { background: #fff; transform: rotateY(180deg); overflow-y: auto; text-align: center; }
+
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 100; }
+        .modal-c { background: #fff; margin: 25vh auto; padding: 30px; border-radius: 24px; width: 260px; text-align: center; }
+        
+        button { padding: 12px 20px; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; transition: 0.1s; }
+        .btn-m { background: var(--p); color: #fff; width: 100%; margin-top: 10px; font-size: 1.1rem; }
+        .btn-s { background: #64748b; color: #fff; font-size: 0.75rem; padding: 8px 12px; }
+        
+        #importSection, #histSection { display: none; margin-top: 15px; background: #1e293b; padding: 15px; border-radius: 15px; color: #fff; text-align: left; }
+        textarea { width: 100%; height: 80px; background: #0f172a; color: #38bdf8; border: none; border-radius: 8px; padding: 10px; box-sizing: border-box; font-family: monospace; }
+        .log-item { padding: 10px 0; border-bottom: 1px solid #334155; font-size: 0.85rem; display: flex; justify-content: space-between; align-items: center; }
+        .ans-btn { background: #334155; color: #38bdf8; font-size: 0.7rem; padding: 5px 10px; border-radius: 6px; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div style="display:flex; justify-content: space-between; align-items: center;">
+            <h2 style="margin:0;">🎭 瞎掰王 PRO</h2>
+            <div id="countDisp" style="font-size: 0.8rem; color:#64748b;">庫存：0 題</div>
+        </div>
+        
+        <div class="p-control">
+            <span style="font-size:0.9rem; font-weight:bold;">人數</span>
+            <input type="number" id="pI" min="3" max="13" value="4" class="num-input">
+            <input type="range" id="pS" min="3" max="13" value="4">
+            <button class="btn-s" onclick="toggle('importSection')">題庫</button>
+        </div>
+        
+        <div id="importSection">
+            <textarea id="editor" placeholder='貼入批量 JSON 代碼...'></textarea>
+            <div style="display:flex; gap:10px; margin-top:10px;">
+                <button style="flex:2; background:var(--s); color:#fff;" onclick="importData()">💾 導入</button>
+                <button style="flex:1; background:var(--d); color:#fff;" onclick="clearData()">🗑️ 清空</button>
+            </div>
+        </div>
+
+        <div id="q" class="q-box">準備發牌</div>
+        <button class="btn-m" style="padding:18px; background:linear-gradient(135deg, #2563eb, #1e40af);" onclick="game()">🎲 隨機出題 / 發牌</button>
+        
+        <button style="background:none; color:#64748b; text-decoration:underline; font-size:0.8rem; margin-top:15px; border:none; cursor:pointer;" onclick="toggle('histSection')">📜 歷史紀錄</button>
+        <div id="histSection"><div id="hList"></div></div>
+    </div>
+
+    <div id="grid" class="card-grid"></div>
+</div>
+
+<div id="mdl" class="modal">
+    <div class="modal-c">
+        <h2 id="mU" style="margin:0; color:var(--p);"></h2>
+        <p style="color:#64748b; font-size:0.9rem;">請確認身後無人偷看</p>
+        <button class="btn-m" onclick="flip()">顯示身分</button>
+        <button style="background:none; color:#94a3b8; margin-top:10px; border:none;" onclick="toggle('mdl')">關閉</button>
+    </div>
+</div>
+
+<script>
+    const $ = id => document.getElementById(id);
+    const dom = {
+        q: $('q'), grid: $('grid'), pS: $('pS'), pI: $('pI'), 
+        mdl: $('mdl'), mU: $('mU'), ed: $('editor'),
+        count: $('countDisp'), hList: $('hList')
+    };
+
+    let db = JSON.parse(localStorage.getItem('liar_v3')) || [];
+    let logs = [];
+    let curIdx = null;
+
+    // --- 聯動邏輯：輸入框與拉桿同步 ---
+    dom.pS.oninput = () => { dom.pI.value = dom.pS.value; };
+    dom.pI.onchange = () => {
+        let val = parseInt(dom.pI.value);
+        if(isNaN(val) || val < 3) val = 3;
+        if(val > 13) val = 13;
+        dom.pI.value = val;
+        dom.pS.value = val;
+    };
+
+    const updateUI = () => { dom.count.innerText = `庫存：${db.length} 題`; };
+    updateUI();
+
+    function toggle(id) {
+        const el = $(id);
+        el.style.display = (el.style.display === 'block') ? 'none' : 'block';
+    }
+
+    function importData() {
+        try {
+            const data = JSON.parse(dom.ed.value);
+            db = db.concat(data);
+            localStorage.setItem('liar_v3', JSON.stringify(db));
+            alert(`已新增 ${data.length} 題！`);
+            dom.ed.value = '';
+            toggle('importSection');
+            updateUI();
+        } catch(e) { alert("格式錯誤"); }
+    }
+
+    function clearData() {
+        if(confirm("確定刪除所有題目？")) { localStorage.removeItem('liar_v3'); location.reload(); }
+    }
+
+    function game() {
+        if(!db.length) return alert("請先導入題庫");
+        const item = db[Math.floor(Math.random() * db.length)];
+        const num = parseInt(dom.pI.value);
+        const title = item.w.replace(/[（\()].*?[）\)]/g, "");
+        
+        dom.q.innerText = `【 ${title} 】`;
+        
+        let roles = Array.from({length: num}, (_, i) => i === 0 ? 
+            {t:1, r:'💡 大聰明', c: `<b>${item.w}</b><br><br>${item.d}`} : 
+            {t:0, r:'🎭 瞎掰王', c: '你沒有正確答案！<br>請發揮想像力胡扯。'});
+        
+        roles = roles.sort(() => Math.random() - 0.5);
+
+        const luckyOne = roles.findIndex(x => x.t === 1) + 1;
+        const logId = Date.now();
+        logs.unshift({t: title, p: luckyOne, id: logId});
+        
+        dom.hList.innerHTML = logs.slice(0, 5).map(l => `
+            <div class="log-item">
+                <span>${l.t}</span> 
+                <button class="ans-btn" id="btn-${l.id}" onclick="showAns('${l.id}', '${l.p}')">看答案</button>
+            </div>
+        `).join('');
+
+        dom.grid.innerHTML = roles.map((r, i) => `
+            <div class="card" onclick="check(${i})">
+                <div class="card-inner" id="inner${i}">
+                    <div class="card-f">玩家 ${i+1}</div>
+                    <div class="card-b">
+                        <b style="color:${r.t ? 'var(--s)' : 'var(--d)'};">${r.r}</b>
+                        <p style="font-size:0.8rem; margin-top:8px;">${r.c}</p>
+                    </div>
+                </div>
+            </div>`).join('');
+    }
+
+    function showAns(id, player) {
+        $(`btn-${id}`).innerText = `大聰明：P${player}`;
+        $(`btn-${id}`).style.background = "#16a34a";
+    }
+
+    function check(i) {
+        const el = $(`inner${i}`);
+        if(el.classList.contains('flipped')) { el.classList.remove('flipped'); return; }
+        curIdx = i;
+        dom.mU.innerText = `玩家 ${i+1}`;
+        dom.mdl.style.display = 'block';
+    }
+
+    function flip() {
+        $(`inner${curIdx}`).classList.add('flipped');
+        dom.mdl.style.display = 'none';
+    }
+</script>
+</body>
+</html>
